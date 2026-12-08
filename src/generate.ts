@@ -81,7 +81,7 @@ export async function generateCrops({
   const base = path.basename(safeFilename, path.extname(safeFilename))
 
   const entries = await Promise.all(
-    targets.map(async ({ coords, format, height, key, quality, width }) => {
+    targets.map(async ({ coords, format, height, key, placeholder, quality, width }) => {
       const left = Math.max(0, Math.round((coords.x / 100) * originalWidth))
       const top = Math.max(0, Math.round((coords.y / 100) * originalHeight))
       const cropW = Math.min(
@@ -92,6 +92,15 @@ export async function generateCrops({
         originalHeight - top,
         Math.max(1, Math.round((coords.height / 100) * originalHeight)),
       )
+
+      const pipeline = sharp(source)
+        .autoOrient()
+        .extract({ height: cropH, left, top, width: cropW })
+        .resize(width, height, { fit: 'fill' })
+      const buffer = await applyFormat(pipeline, format, quality).toBuffer()
+      if (placeholder) {
+        return [key, `data:image/${format};base64,${buffer.toString('base64')}`] as const
+      }
 
       const hash = createHash('sha256')
         .update(source)
@@ -111,11 +120,6 @@ export async function generateCrops({
         .slice(0, 16)
       const filename = `${base}-crop-${hash}.${format === 'jpeg' ? 'jpg' : format}`
 
-      const pipeline = sharp(source)
-        .autoOrient()
-        .extract({ height: cropH, left, top, width: cropW })
-        .resize(width, height, { fit: 'fill' })
-      const buffer = await applyFormat(pipeline, format, quality).toBuffer()
 
       const { url } = await storage.upload({
         buffer,

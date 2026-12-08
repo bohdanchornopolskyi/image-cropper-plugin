@@ -8,6 +8,8 @@ export type CropTarget = {
   key: string
   /** Crop name in cropData. */
   name: string
+  /** Stored inline as a base64 data URI instead of uploaded as a file. */
+  placeholder?: true
   quality: number
   width: number
 }
@@ -54,6 +56,41 @@ export function cropTargets(cropDefinitions: CropDefinition[], cropData: CropDat
         quality: formatQuality(def.quality, format),
       })),
     )
+  })
+}
+
+/** Default width in pixels of the inline blur placeholder rendered per crop. */
+export const DEFAULT_PLACEHOLDER_WIDTH = 16
+
+/** generatedUrls key of a crop's inline blur placeholder. */
+export function placeholderKey(cropName: string): string {
+  return `${cropName}@placeholder`
+}
+
+/** One tiny inline WebP `width` pixels wide per crop that has coordinates, at the aspect ratio of its first size. */
+export function placeholderTargets(
+  cropDefinitions: CropDefinition[],
+  cropData: CropData,
+  width = DEFAULT_PLACEHOLDER_WIDTH,
+): CropTarget[] {
+  return cropDefinitions.flatMap((def) => {
+    const coords = cropData[def.name]
+    const size = def.sizes?.[0] ?? def
+    if (!coords || !size.width || !size.height) {
+      return []
+    }
+    return [
+      {
+        name: def.name,
+        coords,
+        format: 'webp' as const,
+        height: Math.max(1, Math.round((width * size.height) / size.width)),
+        key: placeholderKey(def.name),
+        placeholder: true as const,
+        quality: 50,
+        width,
+      },
+    ]
   })
 }
 

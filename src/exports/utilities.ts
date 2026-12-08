@@ -1,4 +1,5 @@
 export {
+  getCropPlaceholder,
   getCropSrcSet,
   getCropUrl,
   getFocalPosition,

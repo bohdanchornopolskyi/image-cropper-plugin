@@ -12,13 +12,18 @@ import type { CropTarget } from '../src/crop-targets.js'
 import type { CropImageValue, ImageFormat } from '../src/types.js'
 
 import { focalInCrop, initCrop } from '../src/crop-geometry.js'
-import { cropTargets } from '../src/crop-targets.js'
+import { cropTargets, placeholderTargets } from '../src/crop-targets.js'
 import { makeValidateCropData } from '../src/field-hooks.js'
 import { generateCrops } from '../src/generate.js'
 import { makeDeleteOrphanedCrops } from '../src/hook.js'
 import { createCropImage, cropImageField, cropImagePlugin, regenerateCrops } from '../src/index.js'
 import { makeCallbackCropStorage, makeLocalCropStorage } from '../src/storage.js'
-import { getCropSrcSet, getCropUrl, resolveMediaCrop } from '../src/utilities.js'
+import {
+  getCropPlaceholder,
+  getCropSrcSet,
+  getCropUrl,
+  resolveMediaCrop,
+} from '../src/utilities.js'
 
 /**
  * Minimal shape of the group field returned by cropImageField – typed locally
@@ -176,6 +181,23 @@ describe('cropImagePlugin', () => {
     const custom = (await cropImagePlugin({ mediaDir: '/tmp/crops' })(baseConfig()))
       .custom as Record<string, Record<string, { mediaDir: string; storage: unknown }>>
     expect(custom['payload-plugin-image-cropper']?.media?.mediaDir).toBe('/tmp/crops')
+  })
+
+  test('stores the placeholder width, null unless enabled, and rejects invalid widths', async () => {
+    const widthOf = async (placeholder?: { width?: number } | boolean) => {
+      const custom = (await cropImagePlugin({ placeholder })(baseConfig())).custom as Record<
+        string,
+        Record<string, { placeholderWidth: null | number }>
+      >
+      return custom['payload-plugin-image-cropper']?.media?.placeholderWidth
+    }
+    expect(await widthOf()).toBeNull()
+    expect(await widthOf(false)).toBeNull()
+    expect(await widthOf(true)).toBe(16)
+    expect(await widthOf({})).toBe(16)
+    expect(await widthOf({ width: 32 })).toBe(32)
+    expect(() => cropImagePlugin({ placeholder: { width: 0 } })).toThrow(/placeholder\.width/)
+    expect(() => cropImagePlugin({ placeholder: { width: 12.5 } })).toThrow(/placeholder\.width/)
   })
 
   describe('media directory', () => {
@@ -378,6 +400,34 @@ describe('cropTargets', () => {
       ['jpeg', 90],
       ['png', 80],
     ])
+  })
+
+  test('placeholderTargets yields one 16px webp per crop at its first size ratio', () => {
+    const targets = placeholderTargets(
+      [
+        { name: 'hero', height: 1080, label: 'Hero', width: 1920 },
+        {
+          name: 'card',
+          label: 'Card',
+          sizes: [{ name: 'lg', height: 1500, label: 'Large', width: 1200 }],
+        },
+        { name: 'thumb', height: 300, label: 'Thumb', width: 300 },
+      ],
+      { card: coords, hero: coords },
+    )
+    expect(targets.map((t) => [t.key, t.format, t.width, t.height])).toEqual([
+      ['hero@placeholder', 'webp', 16, 9],
+      ['card@placeholder', 'webp', 16, 20],
+    ])
+  })
+
+  test('placeholderTargets scales the height to the given width', () => {
+    const [target] = placeholderTargets(
+      [{ name: 'hero', height: 1080, label: 'Hero', width: 1920 }],
+      { hero: coords },
+      32,
+    )
+    expect([target?.width, target?.height]).toEqual([32, 18])
   })
 
   test('renders every format per size, the last one under the plain key', () => {
@@ -1121,9 +1171,18 @@ describe('Payload integration', () => {
 
       const hero = post.heroImage?.generatedUrls as Record<string, string>
       const card = post.cardImage?.generatedUrls as Record<string, string>
-      expect(Object.keys(hero).sort()).toEqual(['desktop', 'mobile'])
-      expect(Object.keys(card).sort()).toEqual(['card.lg', 'card.md', 'card.sm'])
-      expect([...Object.values(hero), ...Object.values(card)].every(onDisk)).toBe(true)
+      expect(Object.keys(hero).sort()).toEqual([
+        'desktop',
+        'desktop@placeholder',
+        'mobile',
+        'mobile@placeholder',
+      ])
+      expect(Object.keys(card).sort()).toEqual(['card.lg', 'card.md', 'card.sm', 'card@placeholder'])
+      expect([hero.desktop, hero.mobile, card['card.lg']].every(onDisk)).toBe(true)
+      const placeholder = getCropPlaceholder(post.cardImage, 'card') ?? ''
+      expect(placeholder).toMatch(/^data:image\/webp;base64,/)
+      const thumb = await sharp(Buffer.from(placeholder.split(',')[1] ?? '', 'base64')).metadata()
+      expect({ height: thumb.height, width: thumb.width }).toEqual({ height: 9, width: 16 })
       const { height, width } = await sharp(
         path.join(mediaDir, path.basename(hero.desktop)),
       ).metadata()
@@ -1240,9 +1299,9 @@ describe('Payload integration', () => {
 
       const urls = (await payload.findByID({ id: post.id, collection: 'posts' })).cardImage
         ?.generatedUrls as Record<string, string>
-      expect(Object.keys(urls).sort()).toEqual(['card.lg', 'card.md', 'card.sm'])
+      expect(Object.keys(urls).sort()).toEqual(['card.lg', 'card.md', 'card.sm', 'card@placeholder'])
       expect(urls['card.lg']).not.toBe('/media/old.webp')
-      expect(Object.values(urls).every(onDisk)).toBe(true)
+      expect([urls['card.lg'], urls['card.md'], urls['card.sm']].every(onDisk)).toBe(true)
       expect(result.failed.map((f) => f.id)).toEqual([broken.id])
       expect(result.failed[0]?.message).toMatch(/cardImage\.cropData/)
       expect(result.skipped).toBeGreaterThanOrEqual(1)

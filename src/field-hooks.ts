@@ -5,7 +5,7 @@ import { ValidationError } from 'payload'
 import type { PluginTranslationKey } from './translations/index.js'
 import type { CropCoords, CropData, CropDefinition, CropStorage, GeneratedUrls } from './types.js'
 
-import { cropTargets, sameCoords } from './crop-targets.js'
+import { cropTargets, placeholderTargets, sameCoords } from './crop-targets.js'
 import { generateCrops, type SourceMedia } from './generate.js'
 import { isRecord } from './isRecord.js'
 import { resolveLabel } from './utilities.js'
@@ -22,7 +22,7 @@ type PluginT = (
 
 const pluginT = (t: unknown) => t as PluginT
 
-type CropRuntime = { mediaDir: string; storage: CropStorage }
+type CropRuntime = { mediaDir: string; placeholderWidth: null | number; storage: CropStorage }
 
 /** Server-only plugin state, keyed by media collection slug, read by the crop field hook. */
 export function withCropRuntime(config: Config, mediaSlug: string, runtime: CropRuntime): Config {
@@ -165,8 +165,14 @@ export function makeGenerateCropsHook(
       !regenerate && sameImage && isRecord(previous.generatedUrls) ? previous.generatedUrls : {}
     ) as GeneratedUrls
 
+    const runtime = getCropRuntime(req.payload.config, mediaSlug)
     const urls: GeneratedUrls = {}
-    const targets = cropTargets(cropDefinitions, cropData).filter(({ coords }) =>
+    const targets = [
+      ...cropTargets(cropDefinitions, cropData),
+      ...(runtime?.placeholderWidth
+        ? placeholderTargets(cropDefinitions, cropData, runtime.placeholderWidth)
+        : []),
+    ].filter(({ coords }) =>
       isInsideImage(coords),
     )
     const stale = targets.filter((target) => {
@@ -193,7 +199,6 @@ export function makeGenerateCropsHook(
         req,
       })
 
-    const runtime = getCropRuntime(req.payload.config, mediaSlug)
     if (!runtime) {
       throw fail(`cropImagePlugin is not configured for the "${mediaSlug}" collection`)
     }

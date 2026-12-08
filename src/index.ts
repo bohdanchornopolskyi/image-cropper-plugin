@@ -4,7 +4,7 @@ import path from 'path'
 
 import type { CropImageFieldConfig, CropImagePluginConfig } from './types.js'
 
-import { cropFormats, formatQuality } from './crop-targets.js'
+import { cropFormats, DEFAULT_PLACEHOLDER_WIDTH, formatQuality } from './crop-targets.js'
 import { makeGenerateCropsHook, makeValidateCropData, withCropRuntime } from './field-hooks.js'
 import { makeDeleteOrphanedCrops } from './hook.js'
 import { makeS3CropStorage } from './s3.js'
@@ -29,6 +29,20 @@ export type {
 export function cropImagePlugin(pluginConfig: CropImagePluginConfig = {}): Plugin {
   const mediaSlug = pluginConfig.mediaCollectionSlug ?? 'media'
   const s3Storage = pluginConfig.s3 ? makeS3CropStorage(pluginConfig.s3) : undefined
+  const { placeholder } = pluginConfig
+  const placeholderWidth = !placeholder
+    ? null
+    : placeholder === true
+      ? DEFAULT_PLACEHOLDER_WIDTH
+      : (placeholder.width ?? DEFAULT_PLACEHOLDER_WIDTH)
+  if (
+    placeholderWidth !== null &&
+    (!Number.isInteger(placeholderWidth) || placeholderWidth < 1 || placeholderWidth > 64)
+  ) {
+    throw new Error(
+      `[imageCropper] placeholder.width is ${placeholderWidth}, expected an integer from 1 to 64`,
+    )
+  }
 
   return (incomingConfig: Config): Config => {
     let runtime: Parameters<typeof withCropRuntime>[2] | undefined
@@ -47,7 +61,7 @@ export function cropImagePlugin(pluginConfig: CropImagePluginConfig = {}): Plugi
           ? makeCallbackCropStorage(pluginConfig.onCropGenerated, local)
           : local)
 
-      runtime = { mediaDir, storage }
+      runtime = { mediaDir, placeholderWidth, storage }
 
       return {
         ...collection,
