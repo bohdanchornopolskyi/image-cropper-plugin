@@ -1,6 +1,6 @@
 import type { CropDefinition, CropImageValue, ImageFormat, StaticLabel } from './types.js'
 
-import { cropFormats, formatKey } from './crop-targets.js'
+import { cropFormats, formatKey, placeholderKey } from './crop-targets.js'
 import { isRecord } from './isRecord.js'
 
 /**
@@ -50,6 +50,23 @@ export function getCropUrl(
   }
 
   return ''
+}
+
+/**
+ * Returns the crop's tiny blurred preview as a `data:image/webp;base64,…` URI, rendered on save
+ * from the same crop region. Show it while the real crop loads, e.g. as `blurDataURL` with
+ * `next/image` `placeholder="blur"`, or as a CSS `background-image`. `undefined` until the crop exists.
+ *
+ * @param value     The cropImage group field value from Payload
+ * @param cropName  The slot name (must match a CropDefinition.name). One placeholder covers every size.
+ */
+export function getCropPlaceholder(
+  value: CropImageValue | null | undefined,
+  cropName: string,
+): string | undefined {
+  const urls = value?.generatedUrls
+  const url = isRecord(urls) ? urls[placeholderKey(cropName)] : undefined
+  return typeof url === 'string' ? url : undefined
 }
 
 /**

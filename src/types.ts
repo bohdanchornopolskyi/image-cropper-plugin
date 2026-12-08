@@ -190,6 +190,14 @@ export type CropImagePluginConfig = {
     ctx: OnCropGeneratedContext,
   ) => { url: string } | Promise<{ url: string } | void> | void
   /**
+   * Store a tiny blurred preview inline per crop as a base64 WebP `data:` URI, read with
+   * `getCropPlaceholder`. `true` renders it 16 px wide; `{ width }` sets the width in pixels,
+   * an integer from 1 to 64. A 16:9 crop comes to about 200 characters at 16 px and 400 at 32 px.
+   *
+   * @default false
+   */
+  placeholder?: { width?: number } | boolean
+  /**
    * S3 / S3-compatible storage for generated crop files.
    *
    * When set, crops are uploaded to the bucket (via `PutObject`) instead of

@@ -11,6 +11,7 @@ A [Payload CMS 3.x](https://payloadcms.com) plugin that adds interactive image c
 - **S3 / cloud storage** — `onCropGenerated` callback receives the Sharp buffer and can upload to any storage provider, returning a CDN URL
 - **Automatic cleanup** — crop files are deleted when the source media is removed
 - **Frontend utilities** — `getCropUrl` and `resolveMediaCrop` helpers for templates
+- **Blur placeholders** — opt-in tiny inline base64 preview per crop, ready for `next/image` `placeholder="blur"`
 - **Localized labels** — `label` fields accept a `Record<string, string>` locale map (Payload's `StaticLabel` type); the admin panel resolves the correct language automatically
 - **TypeScript-first** — full types exported for all config and values
 
@@ -194,6 +195,7 @@ Generated URLs are stored under compound keys: `card.lg`, `card.md`, `card.sm`.
 | `mediaCollectionSlug` | `string` | `'media'` | Slug of the collection that stores media uploads |
 | `mediaDir` | `string` | the media collection's `staticDir` | Directory where source images are read from and crops are written to. Relative paths resolve against `process.cwd()`. |
 | `s3` | `S3CropConfig` | — | S3 / S3-compatible storage. When set, crops are uploaded to the bucket and deleted automatically — no custom code required. |
+| `placeholder` | `boolean \| { width?: number }` | `false` | Inline blur placeholder per crop. `true` renders it 16 px wide; `width` is an integer from 1 to 64. See [Blur placeholders](#blur-placeholders). |
 | `onCropGenerated` | `function` | — | _(Advanced)_ Low-level hook called after Sharp processes each crop. Return `{ url }` to store a custom URL and skip the local disk write, or return void to write to disk. |
 
 ### `S3CropConfig`
@@ -458,6 +460,34 @@ function cardImageLoader({ width }) {
 />
 ```
 
+### Blur placeholders
+
+With `placeholder` enabled, every crop also gets a small WebP of the same region (16 px wide by default), stored inline in `generatedUrls` as a `data:image/webp;base64,…` URI under `{cropName}@placeholder` (a few hundred bytes). It is in the API response, so it paints with the HTML before any image request. One placeholder covers every size and format of a crop.
+
+```tsx
+import Image from 'next/image'
+import { getCropPlaceholder, getCropUrl } from 'payload-plugin-image-cropper/utilities'
+
+const blur = getCropPlaceholder(post.cardImage, 'card')
+
+<Image
+  src={getCropUrl(post.cardImage, 'card', 'lg')}
+  alt="Card"
+  width={1200}
+  height={675}
+  {...(blur ? { placeholder: 'blur', blurDataURL: blur } : {})}
+/>
+```
+
+Without Next.js, set it as the background of the `<img>` and blur it with CSS. Placeholders are off by default. Turn them on per project, optionally with a wider image. Wider keeps more colour and shape under a blur, at a cost of roughly 200 characters per crop at 16 px and 400 at 32 px for a 16:9 crop:
+
+```ts
+cropImagePlugin({ placeholder: true })            // 16 px
+cropImagePlugin({ placeholder: { width: 32 } })
+```
+
+Turning them on or changing the width does not touch stored documents. Run `regenerateCrops` to apply it to existing ones.
+
 ## Regenerating crops
 
 Crops are only rendered again when their coordinates or source image change. After you change a crop definition, for example by adding a size or changing the format or quality, existing documents keep their old files until you regenerate them. `regenerateCrops` renders every stored crop of a field again from its saved coordinates:
@@ -490,6 +520,8 @@ Run it from a script, or from the `up` function of a Payload migration so it run
     generatedUrls: {
       desktop: '/media/photo-crop-3f2a9c01d4e5b6a7.webp',
       mobile:  '/media/photo-crop-81d04be29a6c7f35.webp',
+      'desktop@placeholder': 'data:image/webp;base64,UklGR…',
+      'mobile@placeholder':  'data:image/webp;base64,UklGR…',
     },
   }
 }
@@ -507,6 +539,7 @@ Run it from a script, or from the `up` function of a Payload migration so it run
       'card.lg': '/media/photo-crop-0c9e1f7a2b3d4e56.webp',
       'card.md': '/media/photo-crop-7a45c2e9d18b0f63.webp',
       'card.sm': '/media/photo-crop-e2b8f14c6d09a735.webp',
+      'card@placeholder': 'data:image/webp;base64,UklGR…',
     },
   }
 }

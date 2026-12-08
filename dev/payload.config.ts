@@ -33,6 +33,7 @@ const buildConfigWithMemoryDB = async () => {
 
   const { field: cropField, plugin: cropPlugin } = createCropImage({
     mediaCollectionSlug: 'media',
+    placeholder: true,
     // Under test, crops go to local disk like the media files (see the s3Storage note below).
     ...(process.env.NODE_ENV !== 'test' && {
       s3: {

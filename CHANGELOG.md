@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.5] - 2026-12-08
+
+### Added
+
+- **Blur placeholders.** With the new `placeholder` option, each crop gets a 16 px wide WebP of its region, stored inline in
+  `generatedUrls` as a base64 `data:` URI under `{cropName}@placeholder`. Read it with the new
+  `getCropPlaceholder` helper, for example as `blurDataURL` for `next/image`. No schema change.
+  Off by default: enable with `placeholder: true`, or `{ width: 24 }` for a wider one (1 to 64).
+
 ## [0.2.4] - 2026-11-17
 
 ### Added
